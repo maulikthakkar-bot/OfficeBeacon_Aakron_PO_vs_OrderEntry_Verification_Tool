@@ -45,7 +45,7 @@ details.card>summary.foldsum:hover{color:#234a7d}
 <div id="orderTab" class="tabpane active">
 <details class="card webactions" id="supportedBT"><summary class="foldsum" style="cursor:pointer;font-weight:800;font-size:16px">Supported Bill-To companies <span class="pill match" id="btCount"></span></summary>
  <p class="hint" style="margin:8px 0">The tool recognises the Bill-To company from the PO and then checks the Order Entry “Ordered By / Bill To” (customer no., company, address, phone) and reads the PO with that company’s own layout.</p>
- <div style="overflow-x:auto"><table id="btTable"><thead><tr><th>#</th><th>Bill-To company</th><th>PO layout read</th><th>Bill-To check on Order Entry</th></tr></thead><tbody></tbody></table></div>
+ <div style="overflow-x:auto"><table id="btTable"><thead><tr><th>#</th><th>Bill-To company</th><th>PO layout read</th><th>Bill-To check on Order Entry</th><th>Customer Specific Notes</th></tr></thead><tbody></tbody></table></div>
  <ul class="hint" style="margin:8px 0 0 18px;padding:0">
   <li>A PO from a company that is <b>not</b> in this list is still read with the universal reader, but every row must be checked against the PDF.</li>
   <li>To add a company, send its PO and Order Entry PDFs – it is added to this list for everyone.</li>
@@ -331,6 +331,25 @@ const BILL_TOS=[
   {label:'POSITIVE PROMOTIONS',layout:'Positive Promotions PO',name:'Positive Promotions',keys:['positive promotions','positivepromotions'],custNo:'297370-0',company:'POSITIVE PROMOTIONS, INC',street:'15 GILPIN AVENUE',city:'HAUPPAUGE',state:'NY',zip:'11788',phone:'6316481200',poIsBillTo:true},
   {label:'PSA WORLDWIDE, LLC',layout:'PSA Worldwide PO',name:'PSA Worldwide',keys:['psa worldwide','psaworldwide'],custNo:'289040-0',company:'PSA WORLDWIDE, LLC',street:'11641 RIDGELINE DR, STE 120',city:'COLORADO SPRINGS',state:'CO',zip:'80921',phone:'8004088159',poIsBillTo:false}
 ];
+/* ===== CUSTOMER SPECIFIC NOTES (per Bill-To company; shown in the Supported Bill-To list and used by the checks in "3. Add-ons") =====
+   rules: third = expected 3rd-party shipping fee ($) · proof = expected email-proof fee ($) · setupAll / setupFrom = fixed net set-up for all items (from that date) ·
+          setupDefault = net set-up unless the item has customer-specific pricing (price list) · ltm = reduced less-than-minimum charge · emailTo = all acknowledgements / proofs go here */
+const BT_NOTES={
+ 'AnyPromo':{notes:['Note 1: Setup charge is $32.00 net, except for customer specific pricing items.','Note 2: NO 3RD PARTY CHARGE'],rules:{third:0,setupDefault:32}},
+ '4AllPromos':{notes:['Note 1: NO 3RD PARTY CHARGE','Note 2: NO PROOF CHARGES'],rules:{third:0,proof:0}},
+ 'Geiger – acct 202900 (Lewiston, ME)':{notes:['Note 1: NO 3RD PARTY CHARGE','Note 2: NO PROOF CHARGES'],rules:{third:0,proof:0}},
+ 'Geiger Corporate Program – acct 202900-1 (Lewiston, ME)':{notes:['Note 1: NO 3RD PARTY CHARGE','Note 2: NO PROOF CHARGES'],rules:{third:0,proof:0}},
+ 'Quality Logo Products':{notes:['Note 1: NO 3RD PARTY CHARGE'],rules:{third:0}},
+ 'Kaeser & Blair':{notes:['Note 1: NO 3RD PARTY CHARGE','Note 2: NO PROOF CHARGES'],rules:{third:0,proof:0}},
+ 'CUSTOMINK':{notes:['Note 1: NO 3RD PARTY CHARGE','Note 2: $20 NET SETUP FOR ALL ITEMS/BRANDS/CATEGORIES PER BRUCE AS OF 4/15/2026'],rules:{third:0,setupAll:20,setupFrom:'04/15/2026'}},
+ 'ALERT-ALL CORPORATION':{notes:['Note 1: NO 3RD PARTY CHARGE','Note 2: NO PROOF CHARGES'],rules:{third:0,proof:0}},
+ 'NATIONAL PEN COMPANY':{notes:['Note 1: NO 3RD PARTY CHARGE','Note 2: NO PROOF CHARGES','Less Than Minimum: Charge reduced to $28.00- if item is offered','ALL ACKNOWLEDGEMENTS, QUESTIONS AND PROOFS (everything except invoices) MUST BE EMAILED TO: 3pfteam@pens.com'],rules:{third:0,proof:0,ltm:28,emailTo:'3pfteam@pens.com'}},
+ 'ARTCRAFT PROMOTIONAL CONCEPTS':{notes:['Note 1: Third party shipping charges reduced to $4.00','Note 2: Email proofs are no charge'],rules:{third:4,proof:0}},
+ '4IMPRINT':{notes:['Note 1: NO 3RD PARTY CHARGE'],rules:{third:0}},
+ 'POSITIVE PROMOTIONS':{notes:['Note 1: NO 3RD PARTY CHARGE','Note 2: NO PROOF CHARGES'],rules:{third:0,proof:0}},
+ 'PSA WORLDWIDE, LLC':{notes:['Note 1: NO 3RD PARTY CHARGE','Note 2: NO PROOF CHARGES'],rules:{third:0,proof:0}}
+};
+BILL_TOS.forEach(b=>{const n=BT_NOTES[b.label];if(n){b.notes=n.notes;b.rules=n.rules}});
 /* ===== Universal reader: label-flexible, arithmetic-validated line items ===== */
 function parsePO_G(text){
   const T=String(text||'').replace(/\u00a0/g,' '),F=flat(T);
@@ -1212,11 +1231,51 @@ function analyze(poText,oeText,customers,altText){
   poCh.forEach(c=>{const cc=cat(c.desc),free=x=>!usedA.has(x);const a=oeAdd.find(x=>free(x)&&x.value===c.ext&&cat(x.desc)===cc)||(cc!=='other'?oeAdd.find(x=>free(x)&&cat(x.desc)===cc):null)||oeAdd.find(x=>free(x)&&x.value===c.ext&&(cc==='other'||cat(x.desc)==='other'))||(cc==='other'?oeAdd.find(x=>free(x)&&cat(x.desc)==='other'):null);if(a)usedA.add(a);
     add(SA,(isSet(c.desc)?'Set-up charge':'Extra charge')+' – '+c.desc.slice(0,50),itemLine(c),a?`${a.ordered} × $${a.price} = $${a.value} (${a.desc.slice(0,38)})`:'No matching OE add-on',a?(a.value===c.ext?'match':'bad'):'bad',a?(a.value===c.ext?'':'Charge amount differs'):'Charge on PO is not on OE');});
   oeAdd.filter(a=>!usedA.has(a)).forEach(a=>add(SA,'OE add-on not on PO','Not on PO',`$${a.value} – ${a.desc.slice(0,50)}`,'bad','Charge on OE has no matching PO line'));
+  // ===== customer specific notes (Supported Bill-To list): 3rd-party fee, email-proof fee, $1,000+ orders, special set-up / less-than-minimum charges =====
+  let skipPL=false;
+  {const R=(P.billTo&&P.billTo.rules)||{},num=x=>Number(String(x==null?'':x).replace(/[$,]/g,''))||0,f2=n=>'$'+Number(n).toFixed(2),
+     dd=d=>{const m=String(d||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(!m)return 0;let y=+m[3];if(y<100)y+=2000;return y*10000+(+m[1])*100+(+m[2])};
+   const rowsA=O.addonRows||[],reThird=/3\s*rd\s*party|third\s*party|collect\s*fee/i,reProof=/e-?mail\s*proof/i,reSet=/set[\s-]?up/i;
+   const sumBy=re=>rowsA.filter(a=>re.test(a.desc)).reduce((s,a)=>s+num(a.value),0),hasBy=re=>rowsA.some(a=>re.test(a.desc));
+   // 1 PO gives a 3rd-party account number -> the 3rd-party fee on the Order Entry must follow the customer notes
+   if(R.third!=null&&(P.account||P.thirdParty)){const v=sumBy(reThird),has=hasBy(reThird),ok=Math.abs(v-R.third)<0.005;
+     add(SA,'3rd-party shipping charge (customer notes: '+(R.third?f2(R.third):'no charge')+')','PO gives a 3rd-party account'+(P.account?' #'+P.account:''),'OE '+(has?f2(v):'no 3rd-party fee line')+' (expected '+f2(R.third)+')',ok?'match':'bad',ok?'':'Order Entry 3rd-party charge is '+f2(v)+', but the customer notes say '+f2(R.third))}
+   // 2 PO asks for an email proof -> the email-proof fee must follow the customer notes
+   const poProof=!!((P.proofEmails&&P.proofEmails.length)||P.proofEmail||P.proofRequired)&&!P.proofWaived;
+   if(R.proof!=null&&poProof){const v=sumBy(reProof),has=hasBy(reProof),ok=has&&Math.abs(v-R.proof)<0.005;
+     add(SA,'Email proof charge (customer notes: '+(R.proof?f2(R.proof):'no charge')+')','PO requests an email proof','OE '+(has?f2(v):'no email-proof line')+' (expected '+f2(R.proof)+')',ok?'match':(has?'bad':'review'),ok?'':(has?'Order Entry email-proof charge is '+f2(v)+', but the customer notes say '+f2(R.proof):'PO requests an email proof but the Order Entry has no EMAIL PROOF add-on – confirm'))}
+   // 3 any order of $1,000.00 or more requires an email proof (no charge)
+   const ov=num(O.total)||num(P.total);
+   if(ov>=1000){const v=sumBy(reProof),has=hasBy(reProof),ok=has&&v<0.005;
+     add(SA,'Order of $1,000.00 or more – email proof (no charge)','Order value '+f2(ov),'OE '+(has?'EMAIL PROOF '+f2(v):'no EMAIL PROOF add-on'),ok?'match':'bad',ok?'':(has?'The email proof must be no charge on an order of $1,000.00 or more':'Orders of $1,000.00 or more require an email proof (no charge) – add it to the Order Entry'))}
+   // 4 special set-up charge
+   let expSet=null,why='';
+   if(R.setupAll!=null&&(!R.setupFrom||dd(O.date)>=dd(R.setupFrom))){expSet=R.setupAll;why='customer notes: '+f2(R.setupAll)+' net for all items';skipPL=true}
+   else if(R.setupDefault!=null){const its=O.items||[],onList=its.length>0&&its.every(oi=>priceLookup(O.custNo,oi.sku));if(!onList){expSet=R.setupDefault;why='customer notes: '+f2(R.setupDefault)+' net'}}
+   if(expSet!=null){
+     const poSet=P.setupWaived?0:(P.charges||[]).filter(c=>reSet.test(c.desc)).reduce((a,c)=>a+num(c.ext),0),poHas=(P.charges||[]).some(c=>reSet.test(c.desc))||!!P.setupWaived,oeSet=sumBy(reSet);
+     const judge=(v,has,isPO)=>{const who=isPO?'PO':'Order Entry';if(Math.abs(v-expSet)<0.005)return{st:'match',n:''};
+       if(expSet>0&&v>expSet&&Math.round(v/expSet)>=2&&Math.abs(v/expSet-Math.round(v/expSet))<0.005)return{st:'review',n:who+' set-up is '+Math.round(v/expSet)+' × the customer-notes amount – confirm the number of colors / locations'};
+       if(isPO&&!has&&v===0)return{st:'review',n:'PO shows no set-up line, but the customer notes say '+f2(expSet)+' – confirm'};
+       if(v===0)return{st:'bad',n:who+' has no set-up charge, but the customer notes say '+f2(expSet)};
+       return{st:'bad',n:who+' set-up '+f2(v)+' differs from the customer notes '+f2(expSet)}};
+     const jp=judge(poSet,poHas,true),jo=judge(oeSet,true,false),st=(jp.st==='bad'||jo.st==='bad')?'bad':(jp.st==='review'||jo.st==='review')?'review':'match';
+     add(SA,'Set-up charge ('+why+')','PO '+f2(poSet)+' (expected '+f2(expSet)+')','OE '+f2(oeSet)+' (expected '+f2(expSet)+')',st,[jp.n,jo.n].filter(Boolean).join('; '))}
+   // 5 less-than-minimum charge (only when one is on the order)
+   if(R.ltm!=null){const re=/less\s*than\s*minimum|\bLTM\b/i,poL=(P.charges||[]).filter(c=>re.test(c.desc)),oeL=rowsA.filter(a=>re.test(a.desc));
+     if(poL.length||oeL.length){const pv=poL.reduce((s,c)=>s+num(c.ext),0),ovl=oeL.reduce((s,a)=>s+num(a.value),0),okP=!poL.length||Math.abs(pv-R.ltm)<0.005,okO=!oeL.length||Math.abs(ovl-R.ltm)<0.005,both=poL.length&&oeL.length;
+       add(SA,'Less-than-minimum charge (customer notes: reduced to '+f2(R.ltm)+')',poL.length?'PO '+f2(pv):'PO – none','OE '+(oeL.length?f2(ovl):'none'),(okP&&okO)?(both?'match':'review'):'bad',(okP&&okO)?(both?'':'The charge is on only one of the two – confirm'):'The less-than-minimum charge should be '+f2(R.ltm)+' (reduced) – PO '+(poL.length?f2(pv):'none')+' / OE '+(oeL.length?f2(ovl):'none'))}}
+   // 6 all acknowledgements and proofs must be e-mailed to one address
+   if(R.emailTo){const ft=String(oeText||'').replace(/\s+/g,' '),found=[];
+     for(const re of [/acknowledgement at [\d\- :]+ to (.+?) for order/ig,/SEND PROOF TO\s*:\s*(.+?)(?= \d{1,2}\/\d{1,2}\/\d{4}|$)/ig]){let m;while((m=re.exec(ft)))(m[1].match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g)||[]).forEach(x=>{x=x.toLowerCase();if(!found.includes(x))found.push(x)})}
+     const ok=found.length>0&&found.every(x=>x===R.emailTo.toLowerCase());
+     add(S5,'Acknowledgements & proofs e-mailed to (customer notes)',R.emailTo,found.length?found.join(', '):'none found on the Order Entry',ok?'match':(found.length?'bad':'review'),ok?'':(found.length?'The customer notes say everything except invoices goes to '+R.emailTo:'No acknowledgement / proof e-mail found in the Order Entry tracking notes – confirm'))}
+  }
   // customer set-up price list: checked only when the customer AND every item on the order are on the list (customer on list but item not on list = no check, no row)
   {const num=x=>Number(String(x||'').replace(/[$,]/g,''))||0,isSetC=x=>/set[\s-]?up/i.test(x||''),f2=n=>'$'+Number(n).toFixed(2);
    const hits=[],seenI=new Set();let allOn=(O.items||[]).length>0;
    (O.items||[]).forEach(oi=>{const h=priceLookup(O.custNo,oi.sku);if(!h){allOn=false;return}if(!seenI.has(h.item)){seenI.add(h.item);hits.push(h)}});
-   if(allOn&&hits.length){
+   if(allOn&&hits.length&&!skipPL){
      const L=hits.reduce((a,h)=>a+h.setup,0),poSet=P.setupWaived?0:(P.charges||[]).filter(c=>isSetC(c.desc)).reduce((a,c)=>a+num(c.ext),0),poHas=(P.charges||[]).some(c=>isSetC(c.desc))||!!P.setupWaived,
            oeSet=(O.addonRows||[]).filter(a=>isSetC(a.desc)).reduce((a,x)=>a+num(x.value),0);
      const judge=(v,has,isPO)=>{if(Math.abs(v-L)<0.005)return{st:'match',n:''};
@@ -1372,7 +1431,7 @@ function renderSupportedBT(){
   const tb=document.querySelector('#btTable tbody');if(!tb)return;
   tb.innerHTML=BILL_TOS.map((b,i)=>{const saved=!!b.custNo;
     const chk=saved?'<span class="pill match">Customer no. '+esc(b.custNo)+' · '+esc(b.city)+', '+esc(b.state)+'</span>':'<span class="pill review">Layout only – bill-to values not saved yet</span>';
-    return '<tr><td>'+(i+1)+'</td><td><b>'+esc(b.label||b.name)+'</b></td><td>'+esc(b.layout||'Universal reader')+'</td><td>'+chk+'</td></tr>';}).join('');
+    return '<tr><td>'+(i+1)+'</td><td><b>'+esc(b.label||b.name)+'</b></td><td>'+esc(b.layout||'Universal reader')+'</td><td>'+chk+'</td><td>'+((b.notes&&b.notes.length)?b.notes.map(esc).join('<br>'):'—')+'</td></tr>';}).join('');
   $('btCount').textContent=BILL_TOS.length+' companies';
 }
 /* ===== UI ===== */
