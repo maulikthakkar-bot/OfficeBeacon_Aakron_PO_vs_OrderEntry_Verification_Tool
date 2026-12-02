@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Office Beacon – PO vs Order Entry Verification</title>
+<title>Office Beacon – PO vs Print Order Info Verification</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
 :root{--navy:#142746;--blue:#2457d6;--bg:#f3f6fb;--line:#dce4ef;--muted:#63728a;--green:#137a43;--red:#b42318;--amber:#9a6700}
@@ -19,7 +19,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px;bor
 .topnav{display:flex;gap:8px;margin:14px 0;flex-wrap:wrap}
 .tabbtn{background:#e7edf6;color:#243650;border:1px solid #d4deeb;border-radius:9px;padding:11px 17px;font-weight:700;cursor:pointer}
 .tabbtn.active{background:#2457d6;color:#fff}
-.tabpane{display:none}.tabpane.active{display:block}
+.status:empty{display:none}.tabpane{display:none}.tabpane.active{display:block}
 
 
 .v5table{width:100%;border-collapse:collapse;font-size:13px}.v5table th,.v5table td{border:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}.v5table th{background:#eef3fa}.v5note{background:#fff8e6;border:1px solid #f1d28a;padding:10px;border-radius:8px;margin:8px 0}.v5check{display:flex;gap:8px;align-items:flex-start;margin:7px 0}.v5check input{margin-top:4px}.v5section{margin-top:12px}
@@ -39,8 +39,8 @@ details.card>summary.foldsum:hover{color:#234a7d}
 @media print{details.fold>summary.foldsum::before{display:none}}
 
 </style></head><body><div class="wrap">
-<header><h1>PO vs Order Entry Verification</h1><p>Customer PO • Order Entry • Items &amp; pricing • Shipping • Imprint • Special instructions</p></header>
-<nav class="topnav"><button class="tabbtn active" data-tab="orderTab">PO Verification</button><button class="tabbtn" data-tab="supplierTab">Supplier Websites</button><button class="tabbtn" data-tab="customerTab">Customers</button></nav>
+<header><h1>PO vs Print Order Info Verification</h1><p>Customer PO • Print Order Info • Items &amp; pricing • Shipping • Imprint • Special instructions</p></header>
+<nav class="topnav"><button class="tabbtn active" data-tab="orderTab">PO Verification</button></nav>
 
 <div id="orderTab" class="tabpane active">
 <details class="card webactions" id="supportedBT"><summary class="foldsum" style="cursor:pointer;font-weight:800;font-size:16px">Supported Bill-To companies <span class="pill match" id="btCount"></span></summary>
@@ -48,7 +48,7 @@ details.card>summary.foldsum:hover{color:#234a7d}
  <div style="overflow-x:auto"><table id="btTable"><thead><tr><th>#</th><th>Bill-To company</th><th>PO layout read</th><th>Bill-To check on Order Entry</th><th>Customer Specific Notes</th></tr></thead><tbody></tbody></table></div>
  <ul class="hint" style="margin:8px 0 0 18px;padding:0">
   <li>A PO from a company that is <b>not</b> in this list is still read with the universal reader, but every row must be checked against the PDF.</li>
-  <li>To add a company, send its PO and Order Entry PDFs – it is added to this list for everyone.</li>
+  <li>To add a company, send its PO and Print Order Info PDFs – it is added to this list for everyone.</li>
  </ul></details>
 <details class="card" id="plantCard" style="display:none"><summary class="foldsum" style="cursor:pointer;font-weight:800;font-size:16px">Plant locations (item → Site) <span class="pill match" id="plantCount"></span></summary>
  <p class="hint" style="margin:8px 0">For every customer: the item # on the PO is looked up in this list and the <b>Site</b> on the Order Entry packing-slip page must be the plant that makes it (T, N, F or Outsource). It is shown as the <b>Warehouse</b> row in section 2 of every comparison (“Plant T” on the PO side, “Site T” on the Order Entry side).</p>
@@ -66,10 +66,10 @@ details.card>summary.foldsum:hover{color:#234a7d}
 </details>
 <div class="grid">
  <div class="card upload"><b>1. Customer Purchase Order PDF</b><span class="muted">Original PO from the customer</span><input id="poFile" type="file" accept=".pdf,application/pdf"><div class="muted" id="poName">No file selected</div></div>
- <div class="card upload"><b>2. Office Beacon Order Entry PDF</b><span class="muted">System-generated order / job jacket</span><input id="oeFile" type="file" accept=".pdf,application/pdf"><div class="muted" id="oeName">No file selected</div></div>
+ <div class="card upload"><b>2. Print Order Info PDF</b><span class="muted">System-generated order / job jacket</span><input id="oeFile" type="file" accept=".pdf,application/pdf"><div class="muted" id="oeName">No file selected</div></div>
 </div>
 <div class="actions"><button id="compare" disabled>Compare documents</button><button class="secondary" id="print" disabled>Print / Save report</button><button class="secondary" id="copySummary" disabled>Copy QC summary</button><button class="secondary" id="clear">Clear all</button></div>
-<div class="status" id="status">Upload both PDFs, then click Compare. The Bill-To company and PO layout are detected automatically (see the supported list above). PDFs are read inside your browser only – nothing is uploaded to a server.</div>
+<div class="status" id="status"></div>
 
 <div id="app" hidden>
  <div class="card"><div id="decision" class="banner"></div>
@@ -165,8 +165,7 @@ details.card>summary.foldsum:hover{color:#234a7d}
 <textarea id="custRules" placeholder="blind | blind | Blind shipment&#10;* | no packing slip | Standing rule: no packing slip&#10;(use * as the PO phrase for a rule that applies to every order of this customer)"></textarea></div></div>
 <div class="actions"><button id="custSave">Save customer</button><button class="secondary" id="custNew">New customer</button><button class="secondary" id="custDelete">Delete</button><button class="secondary" id="custExport">Export list</button><button class="secondary" id="custImportBtn">Import list</button><input id="custImport" type="file" accept=".json" hidden></div>
 <div class="hint" id="custMsg"></div></div></div>
-<p class="hint">Scanned / image-only PDFs have no text layer and need OCR first. Always review the original documents before releasing an order.</p>
-<p class="hint" id="appVersion" style="text-align:center;font-size:11px;margin:16px 0 4px;opacity:.85">OfficeBeacon PO vs Order Entry Verification Tool · Version v30 · Last updated 12/01/2026</p>
+<p class="hint" id="appVersion" style="text-align:center;font-size:11px;margin:16px 0 4px;opacity:.85">PO vs Print Order Info Verification · Version v35 · Last updated 12/01/2026</p>
 </div>
 <script>
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -1148,7 +1147,7 @@ function analyze(poText,oeText,customers,altText){
   // plant / site: the Site on the Order Entry packing slip must be the plant that makes the item (plant list) – shown inside the item row
   const plantFor=(skuPO,skuOE)=>{const hit=plantLookup(skuPO)||plantLookup(skuOE),viaOE=!plantLookup(skuPO)&&!!plantLookup(skuOE);
     if(!hit)return{po:' · Plant: not in list',oe:O.site?' · Site '+O.site:'',st:'review',note:'Item '+(skuPO||skuOE)+' is not in the plant list – ask for it to be added to the list, or check the Site by hand'};
-    if(!O.site)return{po:' · Plant '+hit.plant,oe:' · Site not found',st:'review',note:'The Site is printed on the packing-slip page of the Order Entry PDF – include that page'};
+    if(!O.site)return{po:' · Plant '+hit.plant,oe:' · Site not found',st:'review',note:'The Site is printed on the packing-slip page of the Print Order Info PDF – include that page'};
     const ok=siteEq(O.site,hit.plant),soft=!ok&&nz(hit.plant)==='outsource';
     return{po:' · Plant '+hit.plant,oe:' · Site '+O.site,st:ok?'':(soft?'review':'bad'),
       note:ok?(viaOE?'Plant found with the OE item # (the PO item # is not in the plant list)':''):'Site '+O.site+' on the Order Entry, but item '+hit.sku+' is made at plant '+hit.plant+(soft?' (outsourced) – confirm':' – fix the Site on the order')};};
