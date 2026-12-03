@@ -165,7 +165,7 @@ details.card>summary.foldsum:hover{color:#234a7d}
 <textarea id="custRules" placeholder="blind | blind | Blind shipment&#10;* | no packing slip | Standing rule: no packing slip&#10;(use * as the PO phrase for a rule that applies to every order of this customer)"></textarea></div></div>
 <div class="actions"><button id="custSave">Save customer</button><button class="secondary" id="custNew">New customer</button><button class="secondary" id="custDelete">Delete</button><button class="secondary" id="custExport">Export list</button><button class="secondary" id="custImportBtn">Import list</button><input id="custImport" type="file" accept=".json" hidden></div>
 <div class="hint" id="custMsg"></div></div></div>
-<p class="hint" id="appVersion" style="text-align:center;font-size:11px;margin:16px 0 4px;opacity:.85">PO vs Print Order Info Verification · Version v35 · Last updated 12/01/2026</p>
+<p class="hint" id="appVersion" style="text-align:center;font-size:11px;margin:16px 0 4px;opacity:.85">PO vs Print Order Info Verification · Version v36 · Last updated 12/01/2026</p>
 </div>
 <script>
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -556,6 +556,7 @@ function parsePO_L(text){
   o.hand=fm(F,/CUSTOMER\s*NEEDS\s*BY\s*:?\s*(\d{1,2}\/\d{1,2}\/\d{4})/i)||o.hand;
   o.via=fm(F,/PLEASE\s*SHIP\s*((?:FED\s*EX|FEDEX|UPS|USPS|DHL)[A-Z ]*?)(?=\s+ACCT|\s+ACCOUNT|$)/i)||o.via;
   {const a=F.match(/ACCT\s*#?\s*([\d-]{6,})/i);if(a)o.account=a[1]}
+  {const sh=F.match(/SHIP\s+ON\s+(UPS|FED\s*EX|FEDEX|USPS|DHL)\s+ACCOUNT\s*#?\s*([\d-]{4,})\s*((?:GROUND|EXPRESS|2\s*DAY|NEXT\s*DAY|PRIORITY)?[A-Z ]*?SERVICE)?/i);if(sh){o.account=sh[2];o.via=sh[1].toUpperCase().trim()+(/GROUND/i.test(sh[3]||'')?' GROUND':'');o.thirdParty=true}}
   // letterhead = bill-to: "164 Orlan Road" / "New Holland, PA 17557" / "PHONE: 717-355-9546"
   {const k=L.findIndex(l=>/^New\s*Holland,?\s*[A-Z]{2}\s+\d{5}/i.test(l));
    if(k>=0){const cz=L[k].match(/^(.+?),\s*([A-Z]{2})\s+(\d{5})/i);const st=k+1<L.length&&/^\d+\s+\S+/.test(L[k+1])?L[k+1]:(/^\d+\s+\S+/.test(L[k-1]||'')?L[k-1]:'');
@@ -568,13 +569,14 @@ function parsePO_L(text){
      if(j>=2){const cz=L[j].match(/^(.+?),\s*([A-Z]{2})\s+(\d{5})/),hasA=j>=3&&/^ATTN\s*:/i.test(L[j-2]||'');o.stCompany=L[hasA?j-3:j-2];if(hasA)o.stAttn=L[j-2].replace(/^ATTN\s*:\s*/i,'').trim();o.stAddr=L[j-1];o.stState=cz[2];o.stZip=cz[3];o.stFull=nz(sfx(L[j-1])+cz[1]+cz[2]+cz[3]);o.stDisp=L[j-1]+', '+L[j];o.stBlock=L[j-2]+' '+L[j-1]+' '+L[j];}}}
   // line item – the PDF text arrives either spaced ("500 01200 $0.4320") or glued right-to-left ("$0.432001200500")
   {const gI=o.items,gC=o.charges,gO=o.options;o.items=[];o.charges=[];o.options=[];
-   const hashL=L.filter(l=>/^#\d{3,6}\b/.test(l));const dL=hashL.find(l=>/COLOR/i.test(l))||hashL[hashL.length-1]||'';
+   const hashL=L.map(l=>l.replace(/^\$[\d,]+\.\d{2}(?=#)/,'')).filter(l=>/^#\d{3,6}\b/.test(l));const dL=hashL.find(l=>/COLOR/i.test(l))||hashL[hashL.length-1]||'';
    let sku=(dL.match(/^#(\d{3,6})/)||[])[1]||'',qty='',unitRaw='',bx='';
    let m=F.match(/\b(\d[\d,]*)\s+(\d{3,6})\s+\$(\d+\.\d{2,4})\b/);
    if(m){qty=m[1].replace(/,/g,'');sku=m[2];unitRaw=m[3];}
    else{for(const l of L){const g=l.match(/^\$(\d+\.\d{4})(\d{3,})$/);
        if(g){unitRaw=g[1];const rest=g[2];if(sku&&rest.startsWith(sku)&&rest.length>sku.length){qty=rest.slice(sku.length)}else if(!sku&&rest.length>=6){sku=rest.slice(0,5);qty=rest.slice(5)}break}}}
    if(!(sku&&qty&&unitRaw)){const m3=F.match(/\$(\d+\.\d{4})\s*(\d{3,6})\s+(\d[\d,]*)(?![\d.])/);if(m3){unitRaw=m3[1];sku=m3[2];qty=m3[3].replace(/,/g,'')}}
+   if(sku&&!(qty&&unitRaw)){const m5=F.match(/\$(\d+\.\d{4})\s*(\d[\d,]*)(?![\d.])/);if(m5){unitRaw=m5[1];qty=m5[2].replace(/,/g,'')}}
    let rowDesc='';
    if(!(sku&&qty&&unitRaw)){const D='([A-Z][A-Z0-9 \\/&.\'-]*?)';let m4=F.match(new RegExp('\\$([\\d,]+\\.\\d{2})(\\d{3,6})\\s+'+D+'\\s+\\$(\\d+\\.\\d{2,4})\\s+(\\d[\\d,]*)(?![\\d.])'));
      if(m4){sku=m4[2];rowDesc=m4[3];unitRaw=m4[4];qty=m4[5].replace(/,/g,'')}
@@ -596,10 +598,12 @@ function parsePO_L(text){
    if(im){const c=im.replace(/\s+IMPRINT$/,'').trim();o.inks=[{color:c,kind:'Run'}];o.ink=c;}
    else{const m=(L.map(l=>l.match(/^IMPRINT\s*COLOR\s*-+\s*(.+)$/i)).find(Boolean))||F.match(/IMPRINT\s*COLOR\s*-+\s*(.+?)(?=\s+(?:\$|ARTWORK|PLEASE|MUST|CUSTOMER|ITEM|STANDARD|\*)|\s*$)/i);if(m){const c=m[1].trim();o.inks=[{color:c,kind:'Run'}];o.ink=c}}}
   o.colors=[];o.color='';o.colorQtys=[];
-  {const ci=L.findIndex(l=>/^ITEM\s*COLOR\b/i.test(l));
+  {const ci=L.findIndex(l=>/^ITEM\s*COLORS?\b/i.test(l));
    if(ci>=0){for(let k=ci+1;k<L.length;k++){const m=L[k].match(/^(\d[\d,]*)\s+([A-Z][A-Za-z0-9 \/&.'-]*)$/);if(!m||/IMPRINT|ARTWORK/i.test(L[k]))break;o.colorQtys.push({color:m[2].trim(),qty:m[1].replace(/,/g,'')});o.colors.push(m[2].trim())}
      if(!o.colors.length){const c1=(L[ci].match(/^ITEM\s*COLOR\s*-*\s*([A-Z][A-Z0-9 \/&.-]+)$/i)||[])[1];if(c1)o.colors.push(c1.trim())}
+     if(!o.colors.length){for(let k=ci+1;k<L.length;k++){const l=L[k];if(!/^[A-Z][A-Z \/&.'-]*$/.test(l)||/IMPRINT|ARTWORK|SIDED|REPEAT|SHIP|MUST|CUSTOMER|UNDER|ITEM|TOTAL/i.test(l))break;o.colors.push(l.trim())}}
      o.color=o.colors[0]||''}}
+  {const sd=F.match(/\b(\d)\s*SIDED\s*IMPRINT/i);if(sd){o.sides=sd[1];o.loc=sd[1]+'-sided'}}
   o.noUnderrun=/NO\s*UNDER\s*-?\s*RUNS?/i.test(F);
   o.fillIn=/FILL\s*-?\s*IN\s*ISSUES/i.test(F)&&/PROCEED\s*WITH\s*PRODUCTION/i.test(F);
   o.artEmailed=/ARTWORK\s*EMAILED/i.test(F);
@@ -1037,6 +1041,10 @@ function parsePO(text,customers,alt){
   else if(/PSA\s*Worldwide/i.test(flat(text))&&/IN-?\s*HANDS?\s*DATE/i.test(flat(text))&&/Purchase\s*Order/i.test(flat(text))){const ps=parsePO_S(text);if(ps.items.length||ps.po)best=ps;}
   best.noUnderrun=best.noUnderrun||(()=>{const f=flat(text);if(/NO\s*UNDER\s*-?\s*RUNS?/i.test(f))return true;const re=/\bunder\s*-?runs?\b([^.]{0,30})/ig;let m;while((m=re.exec(f))){const after=m[1],pre=f.slice(Math.max(0,m.index-14),m.index);if(/\b(?:no|not|never)\b/i.test(after)||/\b(?:no|not|never)\s+(?:accept\s+|allow\s+|ship\s+)?$/i.test(pre))return true;if(!/\b(?:ok|okay|allowed|accepted|acceptable|fine|permitted)\b/i.test(after))return true}return false})();
   best.billTo=BILL_TOS.find(b=>b.keys.some(k=>btKeyHit(low,k))&&(!b.mustHave||b.mustHave.every(k=>btKeyHit(low,k))))||null;
+  {const f=flat(text);
+   if(!best.repeat){const ref=fm(f,/\brepeat\b[^#]{0,60}\bPO\s*#\s*([A-Z0-9-]{4,})/i)||fm(f,/\bre-?order\b[^#]{0,40}\bPO\s*#\s*([A-Z0-9-]{4,})/i);
+     if(ref)best.repeat=ref;else if(/\brepeat\s+no\s+set-?\s*up\b/i.test(f))best.repeat='(repeat – previous PO # not stated)'}
+   best.repeatChange=/\brepeat\b[^.]{0,80}\b(?:with|w\/)\s+(?:a\s+)?(?:art\s+|artwork\s+|minor\s+)?changes?\b|\bwith\s+changes?\b|\bchanges?\s+(?:to|in|from)\s+(?:the\s+)?(?:art|artwork|logo|imprint|previous|original)\b|\bnew\s+art(?:work)?\b/i.test(f);}
   best.customer=cust?cust.name:(best.billTo?best.billTo.name:'');best.custRules=cust&&cust.rules||'';best.custNoSaved=(best.billTo&&best.billTo.custNo)||(cust&&cust.custNo)||'';
   if(best===g){best.format=cust?cust.name+' PO (universal reader)':'Unrecognised customer (universal reader)';if(cust)best.vendor=cust.name;}
   else if(cust&&!best.vendor)best.vendor=cust.name;
@@ -1232,7 +1240,7 @@ function analyze(poText,oeText,customers,altText){
     add(SA,(isSet(c.desc)?'Set-up charge':'Extra charge')+' – '+c.desc.slice(0,50),itemLine(c),a?`${a.ordered} × $${a.price} = $${a.value} (${a.desc.slice(0,38)})`:'No matching OE add-on',a?(a.value===c.ext?'match':'bad'):'bad',a?(a.value===c.ext?'':'Charge amount differs'):'Charge on PO is not on OE');});
   oeAdd.filter(a=>!usedA.has(a)).forEach(a=>add(SA,'OE add-on not on PO','Not on PO',`$${a.value} – ${a.desc.slice(0,50)}`,'bad','Charge on OE has no matching PO line'));
   // ===== customer specific notes (Supported Bill-To list): 3rd-party fee, email-proof fee, $1,000+ orders, special set-up / less-than-minimum charges =====
-  let skipPL=false;
+  let skipPL=false;const repNoSetup=!!P.repeat&&!P.repeatChange;
   {const R=(P.billTo&&P.billTo.rules)||{},num=x=>Number(String(x==null?'':x).replace(/[$,]/g,''))||0,f2=n=>'$'+Number(n).toFixed(2),
      dd=d=>{const m=String(d||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(!m)return 0;let y=+m[3];if(y<100)y+=2000;return y*10000+(+m[1])*100+(+m[2])};
    const rowsA=O.addonRows||[],reThird=/3\s*rd\s*party|third\s*party|collect\s*fee/i,reProof=/e-?mail\s*proof/i,reSet=/set[\s-]?up/i;
@@ -1249,16 +1257,17 @@ function analyze(poText,oeText,customers,altText){
    if(ov>=1000){const v=sumBy(reProof),has=hasBy(reProof),ok=has&&v<0.005;
      add(SA,'Order of $1,000.00 or more – email proof (no charge)','Order value '+f2(ov),'OE '+(has?'EMAIL PROOF '+f2(v):'no EMAIL PROOF add-on'),ok?'match':'bad',ok?'':(has?'The email proof must be no charge on an order of $1,000.00 or more':'Orders of $1,000.00 or more require an email proof (no charge) – add it to the Order Entry'))}
    // 4 special set-up charge
-   let expSet=null,why='';
-   if(R.setupAll!=null&&(!R.setupFrom||dd(O.date)>=dd(R.setupFrom))){expSet=R.setupAll;why='customer notes: '+f2(R.setupAll)+' net for all items';skipPL=true}
+   const basis=repNoSetup?'repeat order (no set-up)':'customer notes';let expSet=null,why='';
+   if(repNoSetup){expSet=0;why='repeat order – no set-up charge';skipPL=true}
+   else if(R.setupAll!=null&&(!R.setupFrom||dd(O.date)>=dd(R.setupFrom))){expSet=R.setupAll;why='customer notes: '+f2(R.setupAll)+' net for all items';skipPL=true}
    else if(R.setupDefault!=null){const its=O.items||[],onList=its.length>0&&its.every(oi=>priceLookup(O.custNo,oi.sku));if(!onList){expSet=R.setupDefault;why='customer notes: '+f2(R.setupDefault)+' net'}}
    if(expSet!=null){
      const poSet=P.setupWaived?0:(P.charges||[]).filter(c=>reSet.test(c.desc)).reduce((a,c)=>a+num(c.ext),0),poHas=(P.charges||[]).some(c=>reSet.test(c.desc))||!!P.setupWaived,oeSet=sumBy(reSet);
      const judge=(v,has,isPO)=>{const who=isPO?'PO':'Order Entry';if(Math.abs(v-expSet)<0.005)return{st:'match',n:''};
        if(expSet>0&&v>expSet&&Math.round(v/expSet)>=2&&Math.abs(v/expSet-Math.round(v/expSet))<0.005)return{st:'review',n:who+' set-up is '+Math.round(v/expSet)+' × the customer-notes amount – confirm the number of colors / locations'};
-       if(isPO&&!has&&v===0)return{st:'review',n:'PO shows no set-up line, but the customer notes say '+f2(expSet)+' – confirm'};
-       if(v===0)return{st:'bad',n:who+' has no set-up charge, but the customer notes say '+f2(expSet)};
-       return{st:'bad',n:who+' set-up '+f2(v)+' differs from the customer notes '+f2(expSet)}};
+       if(isPO&&!has&&v===0)return{st:'review',n:'PO shows no set-up line, but the '+basis+' say '+f2(expSet)+' – confirm'};
+       if(v===0)return{st:'bad',n:who+' has no set-up charge, but the '+basis+' say '+f2(expSet)};
+       return{st:'bad',n:who+' set-up '+f2(v)+' differs from the '+basis+' '+f2(expSet)}};
      const jp=judge(poSet,poHas,true),jo=judge(oeSet,true,false),st=(jp.st==='bad'||jo.st==='bad')?'bad':(jp.st==='review'||jo.st==='review')?'review':'match';
      add(SA,'Set-up charge ('+why+')','PO '+f2(poSet)+' (expected '+f2(expSet)+')','OE '+f2(oeSet)+' (expected '+f2(expSet)+')',st,[jp.n,jo.n].filter(Boolean).join('; '))}
    // 5 less-than-minimum charge (only when one is on the order)
@@ -1356,6 +1365,7 @@ function analyze(poText,oeText,customers,altText){
       oeTxt=[O.repeatOrder?'Repeat #'+O.repeatOrder:'Repeat # – blank',O.repeatShip?'Ship Date '+O.repeatShip:'Ship Date – blank',O.repeatSite?'Site '+O.repeatSite:'Site – blank'].join(' · ');
     let st=miss.length?'bad':'match',note=miss.length?'The PO is a reorder, but the Virtual Pouch is missing: '+miss.join(', ')+' – something is wrong':'';
     if(!miss.length&&dd(O.date)&&dd(O.repeatShip)>=dd(O.date)){st='review';note='The repeat ship date is not before this order\'s date – confirm it is the earlier order'}
+    {const rf=(String(oeText||'').match(/Reproduced\s*From\s*#\s*(\d+)/i)||[])[1];if(rf&&O.repeatOrder&&rf!==String(O.repeatOrder)){st='bad';note=(note?note+'; ':'')+'Virtual Pouch Repeat #'+O.repeatOrder+' differs from the tracking note "Reproduced From #'+rf+'"'}}
     add(S4,'Repeat / reorder – Virtual Pouch',poTxt,oeTxt,st,note);}
   else if(!P.repeat&&O.repeatOrder&&P.priorRef){add(S4,'Repeat order reference','PO refers to earlier order #'+P.priorRef+' (art / imprint colour)','Repeat order #'+O.repeatOrder,'review','PO points to an earlier order, OE is marked as a repeat of #'+O.repeatOrder+' – confirm they are the same job');}
   else if(P.repeat||O.repeatOrder){add(S4,'Repeat order reference',P.repeat?'Previous PO '+P.repeat:'Not a repeat',O.repeatOrder?'Repeat order #'+O.repeatOrder:'Not marked as repeat',P.repeat&&O.repeatOrder?'review':'bad',P.repeat&&O.repeatOrder?'PO quotes the customer PO; OE quotes our order #. Confirm order '+O.repeatOrder+' was PO '+P.repeat:'Repeat flag missing on one side');}
